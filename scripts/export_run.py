@@ -137,6 +137,17 @@ def get_run(headers: dict, run_uuid: str) -> dict:
     return r.json()
 
 
+def result_revision(headers: dict, run: dict) -> str | None:
+    """The run's result revision: its own field, else the output of the last step that completed (this Manta leaves the field empty for some playbooks)."""
+    if run.get("result_revision_uuid"):
+        return run["result_revision_uuid"]
+    r = requests.get(f"{API}/runs/{run['uuid']}/steps", headers=headers, timeout=30)
+    if r.status_code != 200:
+        return None
+    done = [st for st in r.json().get("steps", []) if st.get("status") == "COMPLETED" and (st.get("output") or {}).get("revision_uuid")]
+    return done[-1]["output"]["revision_uuid"] if done else None
+
+
 def open_record(run: dict):
     """The record at the run's result revision, read only."""
     import datarecord as dr
@@ -337,7 +348,8 @@ def export_run(run_uuid: str, out_root: Path, period: int | None = None) -> Path
     check_run_id(run_uuid)
     headers = login()
     run = get_run(headers, run_uuid)
-    if run["status"] != FINISHED or not run.get("result_revision_uuid"):
+    run["result_revision_uuid"] = result_revision(headers, run)
+    if run["status"] != FINISHED or not run["result_revision_uuid"]:
         raise SystemExit(f"run {run_uuid} is {run['status']}, with no results to export")
     n, period, periods = build_network(run, period)
     return write_layers(n, out_root / run_uuid, run_uuid, period, periods, run["result_revision_uuid"])
