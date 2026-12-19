@@ -82,7 +82,7 @@ Needs Python 3.12 or newer (the system Python on macOS, 3.9, is too old) and [Ru
 | Oil | #8B0000 |
 | Geothermal | #FF8C00 |
 | Coal | #000000 (white outline) |
-| Biomass | #8B5A2B |
+| Biomass (also waste, MSW) | #8B5A2B |
 | Hydrogen | #4B0082 |
 | Other | #999999 |
 

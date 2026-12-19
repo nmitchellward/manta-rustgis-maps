@@ -12,7 +12,7 @@ Each study keeps its own map in `../studies/<study>/map.rgis` (with `run_data/`,
 ## The look (do not change it unless asked)
 - Basemap: RustGIS "midnight", the dark Esri World Dark Gray Canvas tiles.
 - HIFLD lower-48 transmission lines only in the US studies (set `us_lines` to false in a study's `view.json` for other regions), coloured and sized by `VOLT_CLASS`.
-- Generator colours (`CARRIER_COLORS` in `scripts/export_run.py`): solar #FFD500, wind #2EAD4B, offshore wind #0B5D1E, storage #8E44AD (battery, PHS), nuclear #FF69B4, hydro #008080, run-of-river #2BB3A8, gas #D62728, oil #8B0000, geothermal #FF8C00, coal #000000 (white outline), biomass #8B5A2B, hydrogen #4B0082, other #999999. Wind/offshore/run-of-river rules are tried before hydro/wind.
+- Generator colours (`CARRIER_COLORS` in `scripts/export_run.py`): solar #FFD500, wind #2EAD4B, offshore wind #0B5D1E, storage #8E44AD (battery, PHS), nuclear #FF69B4, hydro #008080, run-of-river #2BB3A8, gas #D62728, oil #8B0000, geothermal #FF8C00, coal #000000 (white outline), biomass #8B5A2B (waste and MSW count as biomass), hydrogen #4B0082, other #999999. Wind/offshore/run-of-river rules are tried before hydro/wind.
 - Default view per study: `studies/<study>/view.json` (`{"us_lines": true, "extent": [west, south, east, north]}`); without it a study gets the US lines and the lower 48. Studies that are not about the US set `us_lines` to false.
 - Use real geometry whenever the model has it.
 
