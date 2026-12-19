@@ -103,7 +103,7 @@ def main() -> None:
         report(False, f"cannot load export_run.py: {e}", "fix the packages above")
         sys.exit(1 if failures else 0)
     report(ex.STUDY is not None, f"study folder {ex.STUDY}" if ex.STUDY else "no study chosen",
-           "set MANTA_STUDY to a folder name under ../studies/")
+           "set MANTA_STUDY to a folder name under MANTA_STUDIES_DIR (default ../studies)")
     try:
         import requests
         requests.get(ex.API, timeout=5)

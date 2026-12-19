@@ -337,7 +337,7 @@ def main() -> None:
     if not a.network:
         raise SystemExit("give a network file, or a preset or config with --resources that finds one")
     if x.STUDY is None and a.out is None:
-        raise SystemExit("set MANTA_STUDY to the study folder name under studies/, or give --out")
+        raise SystemExit("set MANTA_STUDY to a study folder name under MANTA_STUDIES_DIR, or give --out")
     import pypsa
     netfile = Path(a.network).expanduser().resolve()
     if not netfile.exists():

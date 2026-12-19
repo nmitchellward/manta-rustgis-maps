@@ -1,19 +1,19 @@
 # Manta results in RustGIS: map tools
 
 Scripts that turn Manta runs and public GIS data into RustGIS maps, always with the same look.
-Each study keeps its own map in `../studies/<study>/map.rgis` (with `run_data/`, `backups/`, `NOTES.md`).
+Each study keeps its own map in its project folder: `<study>/outputs/` when that exists, else the study folder, inside `MANTA_STUDIES_DIR` (default `../studies`). The folder holds `map.rgis`, `view.json`, `run_data/` and `backups/`.
 
 ## Make a map
 1. Data once: `.venv/bin/python scripts/fetch_data.py` (downloads the HIFLD lines and Census states, clips to the lower 48; see `data/SOURCES.md`).
 2. `python scripts/check_setup.py` checks the setup and says what to fix. Python environment: `.venv` in this folder (datarecord 0.1.0a4, mathspec==0.5.0a1, pypsa, geopandas, pyogrio, requests). Recreate it if missing.
 3. Build a study's map from scratch: `.venv/bin/python scripts/build_map.py <study> [--replace]`. It builds to a temp file; `--replace` backs up the old `map.rgis` to the study's `backups/` and swaps the new one in. It refuses while the app has that map open.
-4. Add a finished Manta run: `MANTA_STUDY=<study> .venv/bin/python scripts/export_run.py RUN_UUID --add-to-project` (Manta must be running). Export files go to `../studies/<study>/run_data/<run>/run.gpkg`.
+4. Add a finished Manta run: `MANTA_STUDY=<study> .venv/bin/python scripts/export_run.py RUN_UUID --add-to-project` (Manta must be running). Export files go to `run_data/<run>/run.gpkg` in the study's project folder.
 
 ## The look (do not change it unless asked)
 - Basemap: RustGIS "midnight", the dark Esri World Dark Gray Canvas tiles.
 - HIFLD lower-48 transmission lines only in the US studies (set `us_lines` to false in a study's `view.json` for other regions), coloured and sized by `VOLT_CLASS`.
 - Generator colours (`CARRIER_COLORS` in `scripts/export_run.py`): solar #FFD500, wind #2EAD4B, offshore wind #0B5D1E, storage #8E44AD (battery, PHS), nuclear #FF69B4, hydro #008080, run-of-river #2BB3A8, gas #D62728, oil #8B0000, geothermal #FF8C00, coal #000000 (white outline), biomass #8B5A2B (waste and MSW count as biomass), hydrogen #4B0082, other #999999. Wind/offshore/run-of-river rules are tried before hydro/wind.
-- Default view per study: `studies/<study>/view.json` (`{"us_lines": true, "extent": [west, south, east, north]}`); without it a study gets the US lines and the lower 48. Studies that are not about the US set `us_lines` to false.
+- Default view per study: `view.json` in the study's project folder (`{"us_lines": true, "extent": [west, south, east, north]}`); without it a study gets the US lines and the lower 48. Studies that are not about the US set `us_lines` to false.
 - Use real geometry whenever the model has it.
 
 ## Standing rules

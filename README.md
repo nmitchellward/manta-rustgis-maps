@@ -7,14 +7,21 @@ Turns finished [Manta](https://github.com/manta-plan/manta) runs and public GIS 
 ## What it does
 - `scripts/fetch_data.py` downloads the public US transmission lines and state boundaries from their original sources and clips the lines to the lower 48. The data is never stored in this repository.
 - `scripts/export_run.py` reads a finished Manta run (through the local Manta API and its S3 store), writes `run_data/<run>/run.gpkg` (buses, lines and links with real routes where they exist, generators, storage, regions) and can add those layers, styled, to a study's map. If RustGIS has that map open, the layers are added through RustGIS's agent connection so the map updates live.
-- `scripts/build_map.py` builds a study's `map.rgis` from scratch: dark basemap, the US lines for US studies, any exported run layers, and the study's default view (`studies/<study>/view.json`: `{"us_lines": true, "extent": [west, south, east, north]}`; without it, the US lines and the lower 48).
+- `scripts/build_map.py` builds a study's `map.rgis` from scratch: dark basemap, the US lines for US studies, any exported run layers, and the study's default view (`view.json` in the study's project folder: `{"us_lines": true, "extent": [west, south, east, north]}`; without it, the US lines and the lower 48).
 
 ## Layout
 This folder sits next to a `studies/` folder and the Manta checkout:
 
     manta/                      Manta (for backend/.env, used only to read local S3 credentials)
-    studies/<study>/            map.rgis, run_data/, backups/   (not in git)
+    studies/<study>/            map.rgis, view.json, run_data/, backups/   (not in git)
     <this repo>/                scripts/, data/ (downloaded, not in git)
+
+A study's project folder is `<study>/outputs/` when that folder exists, otherwise the study folder itself. So a study that keeps its inputs and notes beside its generated files works too:
+
+    studies/<study>/            study.yaml, inputs/, NOTES.md, ...
+    studies/<study>/outputs/    map.rgis, view.json, run_data/, backups/   (not in git)
+
+`MANTA_STUDIES_DIR` can point at any folder of studies, for example one outside this checkout.
 
 ## Works with any PyPSA network (no Manta needed)
     MANTA_STUDY=my-study .venv/bin/python scripts/build_from_pypsa.py NETWORK.nc
@@ -53,8 +60,8 @@ Needs Python 3.12 or newer (the system Python on macOS, 3.9, is too old) and [Ru
 ## Settings (environment variables)
 | Variable | Meaning | Default |
 | --- | --- | --- |
-| `MANTA_STUDY` | study folder name under `studies/` | the only folder there, if just one |
-| `MANTA_STUDIES_DIR` | folder that holds the study folders | `../studies` next to this repo |
+| `MANTA_STUDY` | study folder name under `MANTA_STUDIES_DIR` | the only folder there, if just one |
+| `MANTA_STUDIES_DIR` | folder that holds the study folders; each study's files go in its `outputs/` subfolder when there is one | `../studies` next to this repo |
 | `MANTA_API` | Manta API base URL | `http://localhost:8000/v1` |
 | `MANTA_USER`, `MANTA_PASSWORD` | Manta API login | Manta's documented local-development account; change both for any other Manta |
 | `MANTA_ENV` | path to Manta's `backend/.env` (read for `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_PORT`) | `../manta/backend/.env` |

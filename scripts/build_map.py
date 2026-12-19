@@ -4,11 +4,11 @@
 """Build a study's RustGIS map from scratch, always with the same look.
 
     .venv/bin/python scripts/build_map.py my-study              # to a temp file
-    .venv/bin/python scripts/build_map.py my-study --replace    # then swap it in as studies/my-study/map.rgis
+    .venv/bin/python scripts/build_map.py my-study --replace    # then swap it in as the study's map.rgis
 
 The map has the dark Esri basemap (RustGIS's "midnight": Esri World Dark Gray Canvas tiles), the HIFLD lower-48
 lines styled by voltage class for the US studies only, any run layers found in run_data/<run>/run.gpkg
-styled with the generator colours in export_run.py, and the study's default view (studies/<study>/view.json, see study_view).
+styled with the generator colours in export_run.py, and the study's default view (view.json in the study's project folder, see study_view).
 
 The map is written to a temp file next to its destination. --replace backs up an existing map.rgis to the
 study's backups/ and swaps the new one in, and refuses while the app has that map open: use the live
@@ -75,7 +75,7 @@ def map_commands(study: Path, us_lines: bool, extent: list[float]) -> list[tuple
 
 
 def build(study_name: str, us_lines: bool | None, extent: list[float] | None, out: Path | None, replace: bool) -> Path:
-    study = STUDIES / x.check_study_name(study_name)
+    study = x.study_dir(study_name)
     if not study.is_dir():
         raise SystemExit(f"{study} does not exist")
     default_us, default_extent = study_view(study)
@@ -112,7 +112,7 @@ def build(study_name: str, us_lines: bool | None, extent: list[float] | None, ou
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("study", nargs="?", default=os.environ.get("MANTA_STUDY"), help="study folder name under studies/ (or set MANTA_STUDY)")
+    ap.add_argument("study", nargs="?", default=os.environ.get("MANTA_STUDY"), help="study folder name under MANTA_STUDIES_DIR (or set MANTA_STUDY)")
     ap.add_argument("--out", type=Path, help="write here instead of next to the study's map.rgis")
     ap.add_argument("--replace", action="store_true", help="swap the new map in as the study's map.rgis (the old one is backed up)")
     ap.add_argument("--extent", type=float, nargs=4, metavar=("W", "S", "E", "N"), help="the view, in degrees")

@@ -62,14 +62,20 @@ def check_study_name(name: str) -> str:
     return name
 
 
+def study_dir(name: str) -> Path:
+    """The folder that holds a study's map.rgis, view.json, run_data/ and backups/: <study>/outputs when that exists, else the study folder itself."""
+    folder = STUDIES / check_study_name(name)
+    return folder / "outputs" if (folder / "outputs").is_dir() else folder
+
+
 def pick_study() -> Path | None:
-    """The study folder: MANTA_STUDY, or the only folder under studies/ when there is just one, else None."""
+    """The study's project folder (see study_dir): MANTA_STUDY, or the only study folder when there is just one, else None."""
     name = os.environ.get("MANTA_STUDY")
     if name:
-        return STUDIES / check_study_name(name)
+        return study_dir(name)
     found = [d for d in STUDIES.iterdir() if d.is_dir()] if STUDIES.is_dir() else []
     if len(found) == 1:
-        return found[0]
+        return study_dir(found[0].name)
     return None
 
 
@@ -733,7 +739,7 @@ def watch(out_root: Path, interval: int, add: bool, period: int | None) -> None:
 
 def main() -> None:
     if STUDY is None:
-        raise SystemExit("set MANTA_STUDY to the study folder name under studies/")
+        raise SystemExit("set MANTA_STUDY to a study folder name under MANTA_STUDIES_DIR (default ../studies)")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run_uuid", nargs="?")
     ap.add_argument("--period", type=int, help="investment period to export (default: the last)")
