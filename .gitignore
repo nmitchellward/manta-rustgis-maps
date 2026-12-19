@@ -1,0 +1,26 @@
+# big or regenerable data: scripts/fetch_data.py downloads it again
+data/*
+!data/SOURCES.md
+# maps and exports: scripts/build_map.py and export_run.py make them
+*.rgis
+*.gpkg
+gis_out/
+run_data/
+backups/
+scratch/
+scratch*/
+studies/
+view.json
+.venv*/
+# secrets and private notes
+*.pem
+*.key
+*.p12
+.DS_Store
+.env
+.env.*
+*.bak
+NOTES.md
+CLAUDE.local.md
+__pycache__/
+*.pyc

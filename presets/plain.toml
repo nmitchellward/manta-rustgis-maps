@@ -1,0 +1,4 @@
+# No external files: the network alone, with whatever geography it carries (bus x/y, line geometry, shapes).
+description = "the network file only"
+
+[files]

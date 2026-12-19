@@ -1,0 +1,8 @@
+# PyPSA-Eur (untested here): point --resources at the run's resources folder. Its networks carry the region shapes
+# themselves (n.shapes) in recent versions; the region files are read too when they are found.
+description = "PyPSA-Eur resources folder"
+cluster_from = "regions_onshore_base_s_(\\w+)\\.geojson"
+
+[files]
+regions = ["regions_onshore_base_s_{cluster}.geojson", "regions_offshore_base_s_{cluster}.geojson", "regions_onshore_elec_s_{cluster}.geojson", "regions_offshore_elec_s_{cluster}.geojson"]
+plants = ["powerplants_s_{cluster}.csv", "powerplants.csv"]

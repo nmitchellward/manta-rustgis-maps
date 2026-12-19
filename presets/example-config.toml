@@ -1,0 +1,17 @@
+# A config for another PyPSA workflow: copy this, change the patterns, and pass it with --config my.toml.
+# Patterns are relative to --resources; {region} and {cluster} are optional and found as below.
+description = "my own PyPSA workflow"
+# region_from = "geospatial/*"                    # the first sub-folder name becomes {region}
+# cluster_from = "networks/{region}/net_(\\w+)\\.nc"  # a regular expression over file names; group 1 becomes {cluster}
+
+[files]
+# network = ["results/{cluster}/network.nc"]
+# lines_routes = ["geo/lines.csv"]       # CSV with a WKT column, or any vector file
+# regions = ["geo/regions.geojson"]      # polygons named like the buses
+# bus_map = ["geo/busmap1.csv", "geo/busmap2.csv"]
+# plants = ["plants.csv"]
+
+[columns]
+# routes_id = "name"          routes_wkt = "WKT_geometry"      routes_bus0 = "bus0"      routes_bus1 = "bus1"
+# region_name = "name"        plant_lat = "latitude"           plant_lon = "longitude"
+# plant_carrier = "carrier"   plant_capacity = "capacity_mw"

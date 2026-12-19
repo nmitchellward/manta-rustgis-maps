@@ -1,0 +1,16 @@
+# PyPSA-USA: point --resources at workflow/resources/<scenario>. Patterns are relative to it;
+# {region} and {cluster} are found from the files (or given with --region and --cluster).
+description = "PyPSA-USA resources/<scenario> folder"
+region_from = "geospatial/*"
+cluster_from = "networks/{region}/elec_(s\\d+)"
+
+[files]
+network = ["networks/{region}/elec_{cluster}_dem.nc", "networks/{region}/elec_{cluster}.nc", "networks/{region}/elec_base_network.nc"]
+lines_routes = ["geospatial/{region}/lines_gis.csv"]
+regions = ["geospatial/{region}/regions_onshore_{cluster}.geojson", "geospatial/{region}/regions_offshore_{cluster}.geojson"]
+bus_map = ["busmaps/{region}/busmap_b.csv", "busmaps/{region}/busmap_{cluster}.csv"]
+plants = ["../powerplants/powerplants.csv", "powerplants/powerplants.csv"]
+
+[columns]
+routes_bus0 = "bus0"
+routes_bus1 = "bus1"
