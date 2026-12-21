@@ -14,7 +14,8 @@ Each study keeps its own map in its project folder: `<study>/outputs/` when that
 - HIFLD lower-48 transmission lines only in the US studies (set `us_lines` to false in a study's `view.json` for other regions), coloured and sized by `VOLT_CLASS`.
 - Generator colours (`CARRIER_COLORS` in `scripts/export_run.py`): solar #FFD500, wind #2EAD4B, offshore wind #0B5D1E, storage #8E44AD (battery, PHS), nuclear #FF69B4, hydro #008080, run-of-river #2BB3A8, gas #D62728, oil #8B0000, geothermal #FF8C00, coal #000000 (white outline), biomass #8B5A2B (waste and MSW count as biomass), hydrogen #4B0082, other #999999. Wind/offshore/run-of-river rules are tried before hydro/wind.
 - Default view per study: `view.json` in the study's project folder (`{"us_lines": true, "extent": [west, south, east, north]}`); without it a study gets the US lines and the lower 48. Studies that are not about the US set `us_lines` to false.
-- Use real geometry whenever the model has it.
+- Draw the model at its own level of detail. A zonal model gets shaded zones, a bus at the middle of each and one straight line per zone pair; a finer model gets its lines' real routes. A shape that does not end at the model's buses is not a route.
+- HIFLD stays in US maps but hidden when a model is shown.
 
 ## Standing rules
 - **An open map is changed only through the live RustGIS connection** (`export_run.py --add-to-project` does this when the app has the study's map open). Never edit a `.rgis` file under the open app: it shows "Changed on disk". Edit the file directly only when the app is closed.

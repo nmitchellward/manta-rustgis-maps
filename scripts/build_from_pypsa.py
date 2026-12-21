@@ -155,20 +155,12 @@ def route_lookup(n, routes: pd.DataFrame, a: argparse.Namespace, regions: gpd.Ge
     return out, how + " (the routes of every base line between the same two buses are combined)"
 
 
-def lines_layer(routes, a, regions):
-    def build(n):
-        gdf = x.layer_lines_links(n)
-        if routes is None:
-            return gdf
-        found, how = route_lookup(n, routes, a, regions)
-        print(f"line routes: {how}")
-        for i, r in gdf.iterrows():
-            geom = found.get(str(r["name"])) if r["component"] == "Line" and r["geometry_source"] != "route" else None
-            if geom is not None:
-                gdf.at[i, "geometry"] = geom
-                gdf.at[i, "geometry_source"] = "route"
-        return gdf
-    return build
+def add_routes(n, routes: pd.DataFrame, a: argparse.Namespace, regions) -> None:
+    """Put the routes file's shapes on the lines that have none; the export keeps those that join their buses."""
+    found, how = route_lookup(n, routes, a, regions)
+    print(f"line routes: {how}")
+    have = n.lines["geometry"] if "geometry" in n.lines.columns else pd.Series("", index=n.lines.index)
+    n.lines["geometry"] = [g if isinstance(g, str) and len(g) > 5 else (found[str(i)].wkt if str(i) in found else "") for i, g in have.items()]
 
 
 def plant_frames(n, a: argparse.Namespace, regions: gpd.GeoDataFrame | None):
@@ -371,7 +363,9 @@ def main() -> None:
     else:
         regions_for_join = None
     routes = read_routes(a.lines_routes, a) if a.lines_routes else None
-    replace = {"lines_links": lines_layer(routes, a, regions_for_join)}
+    if routes is not None:
+        add_routes(n, routes, a, regions_for_join)
+    replace = {}
     if regions is not None:
         replace["regions"] = lambda n_: regions
     notes = []

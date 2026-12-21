@@ -33,7 +33,7 @@ A study's project folder is `<study>/outputs/` when that folder exists, otherwis
 | Layer | Geometry source, in the order tried | Option |
 | --- | --- | --- |
 | Buses | the network's `x` and `y` (degrees; required) | |
-| Lines | a `geometry` column in the network; else the routes file joined by line id; else joined through bus maps; else joined by the region that contains each end of a route; else a straight line between its buses | `--lines-routes FILE`, `--bus-map FILE [FILE]` |
+| Lines | a `geometry` column in the network; else the routes file joined by line id; else joined through bus maps; else joined by the region that contains each end of a route; else a straight line between its buses. A route is drawn only when it joins the line's own two buses (within 5 km) | `--lines-routes FILE`, `--bus-map FILE [FILE]` |
 | Regions | `n.shapes` in the network; or the region files, named like the buses | `--regions FILE...` |
 | Plants | the network's own generators and storage, placed at their buses (or at their own `geometry`); or a plant list, placed in the region that contains each plant, else at the nearest bus within `--max-km` | `--plants FILE` |
 
@@ -70,6 +70,13 @@ Needs Python 3.12 or newer (the system Python on macOS, 3.9, is too old) and [Ru
 | `MANTA_DIR` | Manta checkout, only for the datarecord version check | `../manta` |
 | `RUSTGIS_CLI` | path to `rustgis-cli` | found on PATH, else `~/.local/bin/rustgis-cli` |
 | `RUSTGIS_RELAY_PORT` | RustGIS agent connection port | `8767` |
+
+## Zonal and nodal maps
+The map follows the model's level of detail.
+
+- **Zonal** (every bus has its own region and no line has a route that joins its buses): zones are shaded in different colours and named, each bus sits at the middle of its zone, and each pair of zones gets one straight line. The line keeps the capacity and use of each direction, where "forward" runs from the first zone in its name to the second; its width follows the larger capacity and its colour the busier direction. These lines show what the model connects, not where power lines run.
+- **Finer models:** lines follow their real routes where the model has them.
+- The HIFLD real-world lines are in the US maps but switched off when a model is shown.
 
 ## Styling
 - Basemap: RustGIS "midnight" (Esri World Dark Gray Canvas tiles).

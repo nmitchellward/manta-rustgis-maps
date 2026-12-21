@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import os
 import json
+import math
 import re
 import shutil
 import socket
@@ -36,7 +37,8 @@ import geopandas as gpd
 import pandas as pd
 import requests
 from shapely import wkt
-from shapely.geometry import LineString, Point
+from shapely import make_valid, union_all
+from shapely.geometry import LineString, Point, Polygon
 
 warnings.filterwarnings("ignore")
 
@@ -89,6 +91,11 @@ RUSTGIS = Path(os.environ.get("RUSTGIS_CLI") or shutil.which("rustgis-cli") or P
 RELAY_PORT = int(os.environ.get("RUSTGIS_RELAY_PORT", "8767"))
 BASE_PROJECT = STUDY / "map.rgis" if STUDY else None
 FINISHED = "COMPLETED"
+HIFLD_NAME = "HIFLD US Transmission Lines (lower 48)"
+REACH_KM = 5.0
+MAX_SHADED_ZONES = 40
+#: Muted zone fills (r,g,b) for the dark basemap, kept apart from the saturated generator colours.
+ZONE_SHADES = ["88,108,170", "96,150,120", "150,110,160", "170,130,90", "80,140,160", "160,95,105", "130,130,140", "140,150,80"]
 
 
 S3_NAMES = ("S3_ACCESS_KEY", "S3_SECRET_KEY", "S3_PORT")
@@ -233,8 +240,123 @@ def _route(table: pd.DataFrame, name: str):
     return wkt.loads(text) if isinstance(text, str) and len(text) > 5 else None
 
 
+def _reaches(route, n, bus0: str, bus1: str) -> bool:
+    """Whether the route has an end at each of its two buses (within REACH_KM).
+
+    A zonal model can carry a bundle of lines from a finer grid that stop short of its buses;
+    that is not the branch's route.
+    """
+    parts = getattr(route, "geoms", [route])
+    ends = [c for part in parts for c in (part.coords[0], part.coords[-1])]
+    for bus in (bus0, bus1):
+        x, y = n.buses.at[bus, "x"], n.buses.at[bus, "y"]
+        km = min(math.hypot((lon - x) * 111.32 * math.cos(math.radians(y)), (lat - y) * 110.57) for lon, lat in (c[:2] for c in ends))
+        if km > REACH_KM:
+            return False
+    return True
+
+
+def _own_route(n, table: pd.DataFrame, name: str, bus0: str, bus1: str):
+    route = _route(table, name)
+    return route if route is not None and _reaches(route, n, bus0, bus1) else None
+
+
+def zone_areas(n, regions: gpd.GeoDataFrame | None) -> dict | None:
+    """Each bus's zone polygon when the model is zonal, else None.
+
+    Zonal means every bus has an area of its own and no branch has a route that joins its buses.
+    """
+    if regions is None or not len(n.buses):
+        return None
+    land = regions
+    if "type" in land.columns:
+        land = land[land["type"] != "offshore"]
+    if "kind" in land.columns:
+        land = land[land["kind"] != "country"]
+    if not set(n.buses.index) <= set(land["name"]):
+        return None
+    for table in (n.lines, n.links):
+        for name, r in table.iterrows():
+            if _own_route(n, table, name, r["bus0"], r["bus1"]) is not None:
+                return None
+    return {bus: union_all([make_valid(g) for g in land[land["name"] == bus].geometry]) for bus in n.buses.index}
+
+
+def centre_buses(n, zones: dict) -> None:
+    """Draw each zone's bus at the middle of its zone rather than wherever the clustering put it."""
+    for bus, area in zones.items():
+        point = area.centroid if area.contains(area.centroid) else area.representative_point()
+        n.buses.loc[bus, ["x", "y"]] = [point.x, point.y]
+
+
+def _polygons(area) -> list:
+    if area.geom_type == "Polygon":
+        return [area]
+    return [p for part in getattr(area, "geoms", []) for p in _polygons(part)]
+
+
+def _without_specks(area, smallest: float = 0.02):
+    """The area without holes or fragments under `smallest` square degrees, which draw as stray dashes."""
+    kept = [Polygon(p.exterior, [r for r in p.interiors if Polygon(r).area >= smallest]) for p in _polygons(area) if p.area >= smallest]
+    return union_all(kept) if kept else area
+
+
+def shade_zones(regions: gpd.GeoDataFrame, zones: dict) -> gpd.GeoDataFrame:
+    """A fill colour per zone, different from its neighbours'; offshore parts get a fainter one."""
+    shade: dict[str, str] = {}
+    for bus in sorted(zones):
+        near = zones[bus].buffer(0.05)
+        taken = {shade[o] for o in shade if near.intersects(zones[o])}
+        used = list(shade.values())
+        free = [c for c in ZONE_SHADES if c not in taken] or ZONE_SHADES
+        shade[bus] = min(free, key=used.count)
+    out = regions.copy()
+    out["geometry"] = [_without_specks(make_valid(g)) for g in out.geometry]
+    offshore = out["type"].eq("offshore") if "type" in out.columns else pd.Series(False, index=out.index)
+    out["shade"] = [f"{shade[name]},{45 if off else 85}" if name in shade else "90,120,160,25" for name, off in zip(out["name"], offshore)]
+    return out
+
+
+def merge_pairs(n, branches: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+    """One straight bus-to-bus line per zone pair and carrier, keeping each direction's capacity and use."""
+    pairs = branches[["bus0", "bus1"]].astype(str)
+    branches = branches.assign(a=pairs.min(axis=1), b=pairs.max(axis=1))
+    rows = []
+    for (a, b, carrier), group in branches.groupby(["a", "b", "carrier"], sort=True):
+        forward = group[group["bus0"] == a]
+        reverse = group[group["bus0"] != a]
+        net = [f if bus0 == a else -f for bus0, f in zip(group["bus0"], group["mean_flow_mw"]) if pd.notna(f)]
+        rows.append(
+            {
+                "component": "/".join(sorted(set(group["component"]))),
+                "name": f"{a} - {b}",
+                "carrier": carrier,
+                "bus0": a,
+                "bus1": b,
+                "s_nom": group["s_nom"].max(),
+                "s_nom_opt": group["s_nom_opt"].max(),
+                "added_mw": group["added_mw"].max(),
+                "capacity_forward_mw": forward["s_nom_opt"].max(),
+                "capacity_reverse_mw": reverse["s_nom_opt"].max(),
+                "mean_flow_mw": sum(net) if net else None,
+                "mean_abs_flow_mw": group["mean_abs_flow_mw"].sum(min_count=1),
+                "max_abs_flow_mw": group["max_abs_flow_mw"].max(),
+                "utilisation_forward": forward["utilisation"].max(),
+                "utilisation_reverse": reverse["utilisation"].max(),
+                "utilisation": group["utilisation"].max(),
+                "branches": len(group),
+                "geometry_source": "bus-to-bus",
+                "geometry": LineString([(n.buses.at[a, "x"], n.buses.at[a, "y"]), (n.buses.at[b, "x"], n.buses.at[b, "y"])]),
+            }
+        )
+    out = gpd.GeoDataFrame(rows, crs=4326)
+    for col in out.columns.difference(["component", "name", "carrier", "bus0", "bus1", "geometry_source", "geometry"]):
+        out[col] = pd.to_numeric(out[col])
+    return out
+
+
 def layer_lines_links(n) -> gpd.GeoDataFrame:
-    """Lines and links. A line keeps its real route; a link, which has none, is a straight line between its buses."""
+    """Lines and links. A branch keeps its route when that joins its two buses, else it is a straight line between them."""
     rows = []
     caps = {"Line": _capacity(n.lines, "s_nom"), "Link": _capacity(n.links, "p_nom")}
     for comp, table, flows, cap, cap_opt in (
@@ -244,7 +366,7 @@ def layer_lines_links(n) -> gpd.GeoDataFrame:
         for name, r in table.iterrows():
             f = flows[name] if name in flows else None
             opt = caps[comp][name]
-            route = _route(table, name)
+            route = _own_route(n, table, name, r["bus0"], r["bus1"])
             rows.append(
                 {
                     "component": comp,
@@ -370,6 +492,12 @@ def write_layers(n, out: Path, label: str, period, periods, revision: str | None
     gpkg = out / "run.gpkg"
     gpkg.unlink(missing_ok=True)
     built, missing = [], []
+    regions = (replace or {}).get("regions", layer_regions)(n)
+    zones = zone_areas(n, regions)
+    if zones:
+        centre_buses(n, zones)
+        if len(zones) <= MAX_SHADED_ZONES:
+            regions = shade_zones(regions, zones)
     for name, fn in (
         ("buses", layer_buses),
         ("lines_links", layer_lines_links),
@@ -378,9 +506,11 @@ def write_layers(n, out: Path, label: str, period, periods, revision: str | None
         ("generator_sites", layer_generator_polygons),
         ("generator_points", layer_generator_points),
         ("storage_sites", layer_storage_sites),
-        ("regions", layer_regions),
+        ("regions", None),
     ):
-        gdf = (replace or {}).get(name, fn)(n)
+        gdf = regions if name == "regions" else (replace or {}).get(name, fn)(n)
+        if name == "lines_links" and zones and gdf is not None and len(gdf):
+            gdf = merge_pairs(n, gdf)
         if gdf is None or not len(gdf):
             missing.append(name)
             continue
@@ -390,7 +520,7 @@ def write_layers(n, out: Path, label: str, period, periods, revision: str | None
             built[-1] += " " + ", ".join(f"{k} {v}" for k, v in gdf["geometry_source"].value_counts().items())
     (out / "meta.json").write_text(
         json.dumps({"run": label, "period": period, "periods_in_record": periods,
-                    "revision": revision, "layers": built, "not_built": missing, **(extra_meta or {})}, indent=2)
+                    "revision": revision, "zonal": bool(zones), "layers": built, "not_built": missing, **(extra_meta or {})}, indent=2)
     )
     print(f"{label}: period {period}; wrote {gpkg}: {', '.join(built)}"
           + (f"; not built: {', '.join(missing)}" if missing else ""))
@@ -584,11 +714,18 @@ def carrier_class_styles(gpkg: Path, layer: str, table: str) -> list[tuple[str, 
 def style_commands(gpkg: Path, names: dict[str, str]) -> list[tuple[str, dict]]:
     """Style the run layers: regions as faint fills, lines by flow or added capacity, buses by price."""
     cmds: list[tuple[str, dict]] = []
+    zonal = bool(json.loads((gpkg.parent / "meta.json").read_text()).get("zonal"))
     if "regions" in names:
+        columns = gpd.read_file(gpkg, layer="regions", rows=1).columns
+        fill = "CASE WHEN \"kind\" = 'country' THEN '90,120,160,25' ELSE '90,170,200,45' END" if "kind" in columns else "'90,170,200,45'"
         cmds.append(("layer.symbolBy", {
             "layer": names["regions"],
-            "fill": "CASE WHEN \"kind\" = 'country' THEN '90,120,160,25' ELSE '90,170,200,45' END",
-            "stroke": "'#5b7a99'", "strokeWidth": "0.4"}))
+            "fill": "\"shade\"" if "shade" in columns else fill,
+            "stroke": "'#9fb3c8'" if zonal else "'#5b7a99'", "strokeWidth": "0.9" if zonal else "0.4"}))
+    if zonal and "buses" in names:
+        cmds.append(("labels.field", {"layer": names["buses"], "field": "bus"}))
+        cmds.append(("labels.style", {"layer": names["buses"], "size": 11, "color": "#e8eef5", "halo": True, "haloColor": "#1b1f26"}))
+        cmds.append(("labels.enable", {"layer": names["buses"], "on": True}))
     if "lines_links" in names:
         flow = "\"utilisation\""
         cmds.append(("layer.symbolBy", {
@@ -668,7 +805,10 @@ def add_to_project(gpkg: Path, project: Path = BASE_PROJECT, tag: str = "", live
     backups.mkdir(exist_ok=True)
     backup = backups / f"{project.stem}_{time.strftime('%Y%m%d-%H%M%S')}.rgis"
     shutil.copy2(project, backup)
+    hide_lines = ("layer.visibility", {"layer": HIFLD_NAME, "visible": False})
     if live is not None:
+        if any(l["name"] == HIFLD_NAME for l in live.project()["layers"]):
+            cmds.append(hide_lines)
         remove_run_layers(live, tag)
         try:
             for cid, params in cmds:
@@ -683,6 +823,8 @@ def add_to_project(gpkg: Path, project: Path = BASE_PROJECT, tag: str = "", live
         [str(RUSTGIS), "info", str(project)], check=True, capture_output=True, text=True).stdout)
     present = {l["name"] for l in existing.get("layers", [])}
     cmds = [("layer.remove", {"layer": n}) for n in names.values() if n in present] + cmds
+    if HIFLD_NAME in present:
+        cmds.append(hide_lines)
     cmd = [str(RUSTGIS), "run", "--project", str(project)]
     for cid, params in cmds:
         cmd += ["--cmd", f"{cid}={json.dumps(params)}"]

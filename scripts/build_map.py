@@ -33,7 +33,7 @@ STUDIES = x.STUDIES
 BASEMAP = "midnight"
 HIFLD_GPKG = SHARED / "data" / "hifld_transmission_lines_conus.gpkg"
 HIFLD_TABLE = "transmission_lines_conus"
-HIFLD_NAME = "HIFLD US Transmission Lines (lower 48)"
+HIFLD_NAME = x.HIFLD_NAME
 VOLT_STROKE = (
     "CASE WHEN \"VOLT_CLASS\" IN ('735 AND ABOVE','500') THEN '#ff4d4d' WHEN \"VOLT_CLASS\" = '345' THEN '#ffb000' "
     "WHEN \"VOLT_CLASS\" = '220-287' THEN '#4dd2ff' WHEN \"VOLT_CLASS\" = '100-161' THEN '#3a7ca5' "
@@ -67,9 +67,11 @@ def map_commands(study: Path, us_lines: bool, extent: list[float]) -> list[tuple
             raise SystemExit(f"{HIFLD_GPKG} is missing: run scripts/fetch_data.py first")
         cmds.append(("gpkg.addLayer", {"path": str(HIFLD_GPKG), "table": HIFLD_TABLE, "name": HIFLD_NAME}))
         cmds.append(("layer.symbolBy", {"layer": HIFLD_NAME, "stroke": VOLT_STROKE, "strokeWidth": VOLT_WIDTH}))
-    for gpkg in sorted((study / "run_data").glob("*/run.gpkg")):
-        if (gpkg.parent / "meta.json").exists():
-            cmds += x.run_layer_commands(gpkg)[2]
+    runs = [g for g in sorted((study / "run_data").glob("*/run.gpkg")) if (g.parent / "meta.json").exists()]
+    for gpkg in runs:
+        cmds += x.run_layer_commands(gpkg)[2]
+    if us_lines and runs:
+        cmds.append(("layer.visibility", {"layer": HIFLD_NAME, "visible": False}))
     cmds.append(("map.zoomToExtent", {"extent": extent}))
     return cmds
 
