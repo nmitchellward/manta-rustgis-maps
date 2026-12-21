@@ -706,9 +706,74 @@ def size_commands(gpkg: Path, layer: str, table: str, field: str = "p_nom_opt") 
 def carrier_class_styles(gpkg: Path, layer: str, table: str) -> list[tuple[str, dict]]:
     """Give each carrier of a Unique Values layer its colour."""
     carriers = gpd.read_file(gpkg, layer=table)["carrier"].dropna().unique()
-    return [("layer.classStyle", {"layer": layer, "value": c, "color": carrier_color(c),
+    return [("layer.classStyle", {"layer": layer, "value": c, "label": CARRIER_LABELS.get(c, c), "color": carrier_color(c),
                                   "outline": "#FFFFFF" if carrier_color(c) == "#000000" else "#EEEEEE"})
             for c in carriers]
+
+
+#: Legend names for carrier codes; a carrier not listed keeps its own name.
+CARRIER_LABELS = {
+    "CCGT": "Gas, combined cycle", "OCGT": "Gas, combustion turbine", "coal": "Coal", "nuclear": "Nuclear", "oil": "Oil",
+    "biomass": "Biomass", "hydro": "Hydro", "ror": "Run-of-river hydro", "onwind": "Onshore wind", "solar": "Solar",
+    "offwind_floating": "Offshore wind, floating", "offwind-ac": "Offshore wind, AC", "offwind-dc": "Offshore wind, DC",
+    "battery": "Battery", "PHS": "Pumped hydro storage", "geothermal": "Geothermal",
+    "offwind-float": "Offshore wind, floating", "solar-hsat": "Solar, tracking", "H2": "Hydrogen",
+}
+
+
+def legend_commands(layer: str, expression: str, present, classes: list[tuple[str, str, str, str]]) -> list[tuple[str, dict]]:
+    """Unique Values by an expression, so the layer's legend lists each class by name.
+
+    classes is (value, legend label, colour, outline) in legend order; RustGIS orders classes by value and cannot style a
+    value no feature has, so only the values in present are styled.
+    """
+    cmds = [("layer.symbology", {"layer": layer, "type": "unique", "expression": expression})]
+    cmds += [("layer.classStyle", {"layer": layer, "value": value, "label": label, "color": colour, "outline": outline})
+             for value, label, colour, outline in classes if value in present]
+    return cmds
+
+
+def line_legend(gpkg: Path, layer: str) -> list[tuple[str, dict]]:
+    """Lines by added capacity, else by how much of their capacity they use; width by capacity."""
+    table = gpd.read_file(gpkg, layer="lines_links")
+    added, use = table["added_mw"].fillna(0), table["utilisation"].fillna(0)
+    value = pd.Series("4", index=table.index).mask(use > 0.2, "3").mask(use > 0.5, "2").mask(added > 1, "1")
+    expression = ("CASE WHEN \"added_mw\" > 1 THEN '1' WHEN \"utilisation\" > 0.5 THEN '2' "
+                  "WHEN \"utilisation\" > 0.2 THEN '3' ELSE '4' END")
+    classes = [("1", "Capacity added", "#ff9f1c", "#ff9f1c"), ("2", "Over 50% used", "#ff5d5d", "#ff5d5d"),
+               ("3", "20-50% used", "#ffd166", "#ffd166"), ("4", "Up to 20% used", "#6ec6ff", "#6ec6ff")]
+    width = "CASE WHEN \"s_nom_opt\" > 2000 THEN 3 WHEN \"s_nom_opt\" > 500 THEN 2 ELSE 1 END"
+    return legend_commands(layer, expression, set(value), classes) + [("layer.symbolBy", {"layer": layer, "strokeWidth": width})]
+
+
+def bus_legend(gpkg: Path, layer: str) -> list[tuple[str, dict]]:
+    """Buses by which third of the average prices they fall in, with the price bounds in the legend."""
+    terciles = _quantiles(gpkg, "buses", "mean_price")
+    look = [("layer.symbolBy", {"layer": layer, "size": "7"})]
+    if terciles is None:
+        return look + [("layer.symbolBy", {"layer": layer, "fill": "'#2ec4b6'", "stroke": "'#0f1419'"})]
+    low, high = terciles
+    price = gpd.read_file(gpkg, layer="buses")["mean_price"]
+    value = pd.Series("3", index=price.index).mask(price > low, "2").mask(price > high, "1")
+    expression = f"CASE WHEN \"mean_price\" > {high} THEN '1' WHEN \"mean_price\" > {low} THEN '2' ELSE '3' END"
+    classes = [("1", f"Highest third: average price over {high:.2f}/MWh", "#ff5d5d", "#0f1419"),
+               ("2", f"Middle third: {low:.2f} to {high:.2f}/MWh", "#ffd166", "#0f1419"),
+               ("3", f"Lowest third: up to {low:.2f}/MWh", "#2ec4b6", "#0f1419")]
+    return legend_commands(layer, expression, set(value), classes) + look
+
+
+def zone_legend(gpkg: Path, layer: str) -> list[tuple[str, dict]]:
+    """Each zone listed by name in its own shade; offshore parts listed apart, being fainter."""
+    table = gpd.read_file(gpkg, layer="regions")
+    offshore = table["type"].eq("offshore") if "type" in table.columns else pd.Series(False, index=table.index)
+    value = table["name"].astype(str) + offshore.map({True: " offshore", False: ""})
+    expression = ("CASE WHEN \"type\" = 'offshore' THEN \"name\" || ' offshore' ELSE \"name\" END"
+                  if "type" in table.columns else "\"name\"")
+    classes = []
+    for v, shade in sorted(dict(zip(value, table["shade"])).items()):
+        r, g, b, a = (int(x) for x in shade.split(","))
+        classes.append((v, f"Zone {v}", f"#{r:02x}{g:02x}{b:02x}{a:02x}", "#9fb3c8"))
+    return legend_commands(layer, expression, set(value), classes) + [("layer.symbolBy", {"layer": layer, "strokeWidth": "0.9"})]
 
 
 def style_commands(gpkg: Path, names: dict[str, str]) -> list[tuple[str, dict]]:
@@ -717,30 +782,21 @@ def style_commands(gpkg: Path, names: dict[str, str]) -> list[tuple[str, dict]]:
     zonal = bool(json.loads((gpkg.parent / "meta.json").read_text()).get("zonal"))
     if "regions" in names:
         columns = gpd.read_file(gpkg, layer="regions", rows=1).columns
-        fill = "CASE WHEN \"kind\" = 'country' THEN '90,120,160,25' ELSE '90,170,200,45' END" if "kind" in columns else "'90,170,200,45'"
-        cmds.append(("layer.symbolBy", {
-            "layer": names["regions"],
-            "fill": "\"shade\"" if "shade" in columns else fill,
-            "stroke": "'#9fb3c8'" if zonal else "'#5b7a99'", "strokeWidth": "0.9" if zonal else "0.4"}))
+        if "shade" in columns:
+            cmds += zone_legend(gpkg, names["regions"])
+        else:
+            fill = "CASE WHEN \"kind\" = 'country' THEN '90,120,160,25' ELSE '90,170,200,45' END" if "kind" in columns else "'90,170,200,45'"
+            cmds.append(("layer.symbolBy", {
+                "layer": names["regions"], "fill": fill,
+                "stroke": "'#9fb3c8'" if zonal else "'#5b7a99'", "strokeWidth": "0.9" if zonal else "0.4"}))
     if zonal and "buses" in names:
         cmds.append(("labels.field", {"layer": names["buses"], "field": "bus"}))
         cmds.append(("labels.style", {"layer": names["buses"], "size": 11, "color": "#e8eef5", "halo": True, "haloColor": "#1b1f26"}))
         cmds.append(("labels.enable", {"layer": names["buses"], "on": True}))
     if "lines_links" in names:
-        flow = "\"utilisation\""
-        cmds.append(("layer.symbolBy", {
-            "layer": names["lines_links"],
-            "stroke": f"CASE WHEN \"added_mw\" > 1 THEN '#ff9f1c' WHEN {flow} > 0.5 THEN '#ff5d5d' "
-                      f"WHEN {flow} > 0.2 THEN '#ffd166' ELSE '#6ec6ff' END",
-            "strokeWidth": "CASE WHEN \"s_nom_opt\" > 2000 THEN 3 WHEN \"s_nom_opt\" > 500 THEN 2 ELSE 1 END"}))
+        cmds += line_legend(gpkg, names["lines_links"])
     if "buses" in names:
-        terciles = _quantiles(gpkg, "buses", "mean_price")
-        fill = "'#2ec4b6'" if terciles is None else (
-            f"CASE WHEN \"mean_price\" > {terciles[1]} THEN '#ff5d5d' WHEN \"mean_price\" > {terciles[0]} THEN '#ffd166' ELSE '#2ec4b6' END")
-        cmds.append(("layer.symbolBy", {
-            "layer": names["buses"],
-            "fill": fill,
-            "stroke": "'#0f1419'", "size": "7"}))
+        cmds += bus_legend(gpkg, names["buses"])
     if "generators_by_bus" in names:
         cmds.append(("layer.symbology", {"layer": names["generators_by_bus"], "type": "unique", "field": "carrier"}))
         cmds += size_commands(gpkg, names["generators_by_bus"], "generators_by_bus")
