@@ -86,6 +86,25 @@ def read_regions(files: list[Path], name_col: str | None) -> gpd.GeoDataFrame:
     return gpd.GeoDataFrame(pd.concat(parts, ignore_index=True), crs=4326)
 
 
+def clustered_regions(files: list[Path], buses, name_col: str | None) -> list[Path]:
+    """The preset's region files, or their clustered siblings (`<name>_<n>.geojson`) when those are the ones that name every bus.
+
+    PyPSA-USA keeps a zonal network's shapes beside the base-clustering ones, with the zone count added.
+    """
+    wanted = set(map(str, buses))
+    def covers(group: list[Path]) -> bool:
+        return bool(group) and wanted <= set(read_regions(group, name_col)["name"])
+    if covers(files):
+        return files
+    suffixes = sorted({f.stem[len(files[0].stem):] for f in files[0].parent.glob(f"{files[0].stem}_*{files[0].suffix}")})
+    for suffix in suffixes:
+        group = [c for c in (f.with_name(f"{f.stem}{suffix}{f.suffix}") for f in files) if c.is_file() and c.resolve().parent == files[0].parent]
+        if covers(group):
+            print(f"regions: using {', '.join(c.name for c in group)}, which name the network's buses")
+            return group
+    return files
+
+
 def read_routes(f: Path, a: argparse.Namespace) -> pd.DataFrame:
     f = safe_file(f, "routes file")
     if f.suffix.lower() in (".gpkg", ".geojson", ".json", ".shp"):
@@ -324,6 +343,7 @@ def main() -> None:
     ap.add_argument("--name", help="folder name under the study's run_data (default: the network file's name)")
     ap.add_argument("--out", type=Path, help="run_data folder (default: the study's)")
     a = ap.parse_args()
+    regions_given = bool(a.regions)
     if a.preset or a.config:
         apply_preset(a)
     if not a.network:
@@ -351,6 +371,8 @@ def main() -> None:
                          "Add x (longitude) and y (latitude) to n.buses and save the network again")
     if not xy["x"].between(-180, 180).all() or not xy["y"].between(-90, 90).all():
         raise SystemExit(f"{netfile.name}: bus coordinates are outside longitude -180..180 and latitude -90..90: they must be degrees (EPSG:4326)")
+    if a.regions and not regions_given:
+        a.regions = clustered_regions(a.regions, n.buses.index, a.region_name_col)
     regions = read_regions(a.regions, a.region_name_col) if a.regions else None
     if regions is not None:
         matched = regions["name"].isin(n.buses.index).sum()
