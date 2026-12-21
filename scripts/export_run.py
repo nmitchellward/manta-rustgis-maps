@@ -733,17 +733,39 @@ def legend_commands(layer: str, expression: str, present, classes: list[tuple[st
     return cmds
 
 
+#: Link colour from unused to fully used, as (share of capacity, r, g, b); chosen to read on the dark basemap.
+USE_RAMP = [(0.0, 43, 140, 255), (0.25, 55, 208, 192), (0.5, 255, 225, 77), (0.75, 255, 154, 46), (1.0, 255, 46, 77)]
+USE_STEPS = 10
+
+
+def ramp_colour(share: float) -> str:
+    """The colour at this share of capacity, interpolated along USE_RAMP."""
+    for (x0, *c0), (x1, *c1) in zip(USE_RAMP, USE_RAMP[1:]):
+        if share <= x1:
+            t = (share - x0) / (x1 - x0)
+            return "#%02x%02x%02x" % tuple(round(u + (v - u) * t) for u, v in zip(c0, c1))
+    return "#%02x%02x%02x" % tuple(USE_RAMP[-1][1:])
+
+
 def line_legend(gpkg: Path, layer: str) -> list[tuple[str, dict]]:
-    """Lines by added capacity, else by how much of their capacity they use; width by capacity."""
-    table = gpd.read_file(gpkg, layer="lines_links")
-    added, use = table["added_mw"].fillna(0), table["utilisation"].fillna(0)
-    value = pd.Series("4", index=table.index).mask(use > 0.2, "3").mask(use > 0.5, "2").mask(added > 1, "1")
-    expression = ("CASE WHEN \"added_mw\" > 1 THEN '1' WHEN \"utilisation\" > 0.5 THEN '2' "
-                  "WHEN \"utilisation\" > 0.2 THEN '3' ELSE '4' END")
-    classes = [("1", "Capacity added", "#ff9f1c", "#ff9f1c"), ("2", "Over 50% used", "#ff5d5d", "#ff5d5d"),
-               ("3", "20-50% used", "#ffd166", "#ffd166"), ("4", "Up to 20% used", "#6ec6ff", "#6ec6ff")]
-    width = "CASE WHEN \"s_nom_opt\" > 2000 THEN 3 WHEN \"s_nom_opt\" > 500 THEN 2 ELSE 1 END"
-    return legend_commands(layer, expression, set(value), classes) + [("layer.symbolBy", {"layer": layer, "strokeWidth": width})]
+    """Lines on a graduated scale of how much of their capacity they use, width by capacity.
+
+    A line the model added capacity to is drawn white over the scale; a graduated legend cannot list that second rule.
+    """
+    cmds: list[tuple[str, dict]] = []
+    if not gpd.read_file(gpkg, layer="lines_links")["utilisation"].isna().all():
+        edges = [round(i / USE_STEPS, 2) for i in range(1, USE_STEPS + 1)]
+        cmds.append(("layer.symbology", {"layer": layer, "type": "graduated", "field": "utilisation", "method": "manual", "breaks": edges}))
+        for i, high in enumerate(edges):
+            low = high - 1 / USE_STEPS
+            colour = ramp_colour(low + 0.5 / USE_STEPS)
+            cmds.append(("layer.classStyle", {"layer": layer, "index": i, "color": colour, "outline": colour,
+                                              "label": f"{low:.0%} to {high:.0%} used"}))
+    cmds.append(("layer.symbolBy", {
+        "layer": layer,
+        "stroke": "CASE WHEN \"added_mw\" > 1 THEN '#ffffff' END",
+        "strokeWidth": "CASE WHEN \"s_nom_opt\" > 2000 THEN 3 WHEN \"s_nom_opt\" > 500 THEN 2 ELSE 1 END"}))
+    return cmds
 
 
 def bus_legend(gpkg: Path, layer: str) -> list[tuple[str, dict]]:

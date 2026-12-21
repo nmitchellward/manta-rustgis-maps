@@ -74,7 +74,7 @@ Needs Python 3.12 or newer (the system Python on macOS, 3.9, is too old) and [Ru
 ## Zonal and nodal maps
 The map follows the model's level of detail.
 
-- **Zonal** (every bus has its own region and no line has a route that joins its buses): zones are shaded in different colours and named, each bus sits at the middle of its zone, and each pair of zones gets one straight line. The layer menu lists the line colours (share of capacity used), the bus colours (price thirds) and the zones by name; line width (capacity) is not listed. The line keeps the capacity and use of each direction, where "forward" runs from the first zone in its name to the second; its width follows the larger capacity and its colour the busier direction. These lines show what the model connects, not where power lines run.
+- **Zonal** (every bus has its own region and no line has a route that joins its buses): zones are shaded in different colours and named, each bus sits at the middle of its zone, and each pair of zones gets one straight line. Lines are coloured on a scale from blue (unused) through yellow to red (full), listed in the layer menu in 10% steps; a line the model added capacity to is white. The menu also lists the bus colours (price thirds) and the zones by name; line width (capacity) is not listed. The line keeps the capacity and use of each direction, where "forward" runs from the first zone in its name to the second; its width follows the larger capacity and its colour the busier direction's average use. These lines show what the model connects, not where power lines run.
 - **Finer models:** lines follow their real routes where the model has them.
 - The HIFLD real-world lines are in the US maps but switched off when a model is shown.
 
