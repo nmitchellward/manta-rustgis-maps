@@ -7,6 +7,8 @@ Each study keeps its own map in its project folder: `<study>/outputs/` when that
 1. Data once: `.venv/bin/python scripts/fetch_data.py` (downloads the HIFLD lines and Census states, clips to the lower 48; see `data/SOURCES.md`).
 2. `python scripts/check_setup.py` checks the setup and says what to fix. Python environment: `.venv` in this folder (datarecord 0.1.0a4, mathspec==0.5.0a1, pypsa, geopandas, pyogrio, requests). Recreate it if missing.
 3. Build a study's map from scratch: `.venv/bin/python scripts/build_map.py <study> [--replace]`. It builds to a temp file; `--replace` backs up the old `map.rgis` to the study's `backups/` and swaps the new one in. It refuses while the app has that map open.
+
+Each study keeps its newest 5 map backups (`MANTA_KEEP_BACKUPS`, `0` keeps all); after a new backup the tool deletes older `map_<date>-<time>*.rgis` files in that study's `backups/` and nothing else. Name a file differently to keep it for good. A backup made by hand or by a one-off script follows the same naming and counts.
 4. Add a finished Manta run: `MANTA_STUDY=<study> .venv/bin/python scripts/export_run.py RUN_UUID --add-to-project` (Manta must be running). Export files go to `run_data/<run>/run.gpkg` in the study's project folder.
 
 ## The look (do not change it unless asked)

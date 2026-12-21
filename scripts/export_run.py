@@ -867,6 +867,29 @@ def run_layer_commands(gpkg: Path, tag: str = "", inline: bool = False) -> tuple
     return tables, names, cmds
 
 
+BACKUP_NAME = re.compile(r"map_(\d{8}-\d{6})(-[\w-]+)?\.rgis")
+KEEP_BACKUPS = 5
+
+
+def prune_backups(study: Path) -> list[Path]:
+    """Delete a study's map backups beyond the newest MANTA_KEEP_BACKUPS (default 5, 0 keeps all).
+
+    Only files in the study's own backups/ with the names this tool writes are counted or deleted, so
+    anything else put there stays. A backups/ that is a link to somewhere else is left alone.
+    """
+    keep = int(os.environ.get("MANTA_KEEP_BACKUPS") or KEEP_BACKUPS)
+    folder = study / "backups"
+    if keep <= 0 or folder.is_symlink() or not folder.is_dir():
+        return []
+    found = [(m[1], bool(m[2]), f.name, f) for f in folder.iterdir()
+             if (m := BACKUP_NAME.fullmatch(f.name)) and f.is_file() and not f.is_symlink()]
+    old = [f for *_, f in sorted(found, reverse=True)[keep:]]
+    for f in old:
+        f.unlink()
+        print("removed old backup", f.name)
+    return old
+
+
 def add_to_project(gpkg: Path, project: Path = BASE_PROJECT, tag: str = "", live: Live | None = None) -> Path:
     """Add the run's layers into the one RustGIS project, in place.
 
@@ -896,6 +919,7 @@ def add_to_project(gpkg: Path, project: Path = BASE_PROJECT, tag: str = "", live
             backup.unlink()
             raise SystemExit(f"{e}\nthe open project may be part-changed; undo in RustGIS or restore {backup.name}")
         print(f"added {len(tables)} layers in the open RustGIS app and saved {project} (backup {backup.name})")
+        prune_backups(project.parent)
         return project
     existing = json.loads(subprocess.run(
         [str(RUSTGIS), "info", str(project)], check=True, capture_output=True, text=True).stdout)
@@ -912,6 +936,7 @@ def add_to_project(gpkg: Path, project: Path = BASE_PROJECT, tag: str = "", live
         backup.unlink()
         raise SystemExit(f"rustgis-cli failed, project left as it was:\n{r.stderr[-1500:]}")
     print(f"added {len(tables)} layers to {project} (backup {backup.name})")
+    prune_backups(project.parent)
     return project
 
 

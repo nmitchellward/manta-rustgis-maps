@@ -62,6 +62,7 @@ Needs Python 3.12 or newer (the system Python on macOS, 3.9, is too old) and [Ru
 | --- | --- | --- |
 | `MANTA_STUDY` | study folder name under `MANTA_STUDIES_DIR` | the only folder there, if just one |
 | `MANTA_STUDIES_DIR` | folder that holds the study folders; each study's files go in its `outputs/` subfolder when there is one | `../studies` next to this repo |
+| `MANTA_KEEP_BACKUPS` | how many map backups each study keeps; older ones are deleted for good after the next backup (`0` keeps all) | `5` |
 | `MANTA_API` | Manta API base URL | `http://localhost:8000/v1` |
 | `MANTA_USER`, `MANTA_PASSWORD` | Manta API login | Manta's documented local-development account; change both for any other Manta |
 | `MANTA_ENV` | path to Manta's `backend/.env` (read for `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_PORT`) | `../manta/backend/.env` |

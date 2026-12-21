@@ -111,6 +111,7 @@ def build(study_name: str, us_lines: bool | None, extent: list[float] | None, ou
         print("backed up the old map to", backup)
     os.replace(temp, target)
     print("wrote", target)
+    x.prune_backups(study)
     return target
 
 
