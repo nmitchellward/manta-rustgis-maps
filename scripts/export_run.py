@@ -256,9 +256,30 @@ def _reaches(route, n, bus0: str, bus1: str) -> bool:
     return True
 
 
+#: How near a two-point line's ends must be to the buses to count as just the connector between them.
+CONNECTOR_KM = 0.1
+
+
+def _km_to_bus(n, bus: str, point) -> float:
+    x, y = n.buses.at[bus, "x"], n.buses.at[bus, "y"]
+    return math.hypot((point[0] - x) * 111.32 * math.cos(math.radians(y)), (point[1] - y) * 110.57)
+
+
+def _is_connector(route, n, bus0: str, bus1: str) -> bool:
+    """Whether the shape is only a straight line from one bus to the other, which says nothing about a route."""
+    parts = getattr(route, "geoms", [route])
+    if len(parts) != 1 or len(parts[0].coords) != 2:
+        return False
+    a, b = parts[0].coords
+    return any(_km_to_bus(n, bus0, p) <= CONNECTOR_KM and _km_to_bus(n, bus1, q) <= CONNECTOR_KM for p, q in ((a, b), (b, a)))
+
+
 def _own_route(n, table: pd.DataFrame, name: str, bus0: str, bus1: str):
+    """The branch's real route, or None where it has none, only a stray shape or only a straight connector."""
     route = _route(table, name)
-    return route if route is not None and _reaches(route, n, bus0, bus1) else None
+    if route is None or not _reaches(route, n, bus0, bus1) or _is_connector(route, n, bus0, bus1):
+        return None
+    return route
 
 
 def zone_areas(n, regions: gpd.GeoDataFrame | None) -> dict | None:
