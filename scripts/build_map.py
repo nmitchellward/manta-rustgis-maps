@@ -6,7 +6,7 @@
     .venv/bin/python scripts/build_map.py my-study              # to a temp file
     .venv/bin/python scripts/build_map.py my-study --replace    # then swap it in as the study's map.rgis
 
-The map has the dark Esri basemap (RustGIS's "midnight": Esri World Dark Gray Canvas tiles), the HIFLD lower-48
+The map has the Esri Dark Gray Canvas basemap (World Dark Gray Base tiles over RustGIS's "midnight"), the HIFLD lower-48
 lines styled by voltage class for the US studies only, any run layers found in run_data/<run>/run.gpkg
 styled with the generator colours in export_run.py, and the study's default view (view.json in the study's project folder, see study_view).
 
@@ -30,7 +30,9 @@ import export_run as x
 
 SHARED = Path(__file__).resolve().parent.parent
 STUDIES = x.STUDIES
+#: RustGIS's "midnight" is only the plain dark backdrop; the Esri Dark Gray Canvas tiles over it are a layer of their own.
 BASEMAP = "midnight"
+TILES = "plugin:basemaps/esri-dark-gray"
 HIFLD_GPKG = SHARED / "data" / "hifld_transmission_lines_conus.gpkg"
 HIFLD_TABLE = "transmission_lines_conus"
 HIFLD_NAME = x.HIFLD_NAME
@@ -61,7 +63,7 @@ def study_view(study: Path) -> tuple[bool, list[float]]:
 
 
 def map_commands(study: Path, us_lines: bool, extent: list[float]) -> list[tuple[str, dict]]:
-    cmds: list[tuple[str, dict]] = [("project.new", {}), ("map.basemap", {"name": BASEMAP})]
+    cmds: list[tuple[str, dict]] = [("project.new", {}), ("map.basemap", {"name": BASEMAP}), (TILES, {})]
     if us_lines:
         if not HIFLD_GPKG.exists():
             raise SystemExit(f"{HIFLD_GPKG} is missing: run scripts/fetch_data.py first")

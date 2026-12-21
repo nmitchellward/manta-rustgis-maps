@@ -79,7 +79,7 @@ The map follows the model's level of detail.
 - The HIFLD real-world lines are in the US maps but switched off when a model is shown.
 
 ## Styling
-- Basemap: RustGIS "midnight" (Esri World Dark Gray Canvas tiles).
+- Basemap: Esri Dark Gray Canvas (World Dark Gray Base tiles, `plugin:basemaps/esri-dark-gray`, over RustGIS's plain "midnight" backdrop). The tiles load from Esri when the map is shown.
 - Transmission lines: colour and width by the `VOLT_CLASS` field (500 kV and above red, 345 kV amber, 220-287 kV cyan, 100-161 kV blue, DC purple, lower or unknown grey).
 - Generators and storage: `CARRIER_COLORS` in `scripts/export_run.py`.
 

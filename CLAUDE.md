@@ -10,7 +10,7 @@ Each study keeps its own map in its project folder: `<study>/outputs/` when that
 4. Add a finished Manta run: `MANTA_STUDY=<study> .venv/bin/python scripts/export_run.py RUN_UUID --add-to-project` (Manta must be running). Export files go to `run_data/<run>/run.gpkg` in the study's project folder.
 
 ## The look (do not change it unless asked)
-- Basemap: RustGIS "midnight", the dark Esri World Dark Gray Canvas tiles.
+- Basemap: Esri Dark Gray Canvas (`plugin:basemaps/esri-dark-gray`) over RustGIS's "midnight" backdrop; "midnight" alone does not load the Esri tiles. Every new map gets it; do not change an existing map's basemap unasked.
 - HIFLD lower-48 transmission lines only in the US studies (set `us_lines` to false in a study's `view.json` for other regions), coloured and sized by `VOLT_CLASS`.
 - Generator colours (`CARRIER_COLORS` in `scripts/export_run.py`): solar #FFD500, wind #2EAD4B, offshore wind #0B5D1E, storage #8E44AD (battery, PHS), nuclear #FF69B4, hydro #008080, run-of-river #2BB3A8, gas #D62728, oil #8B0000, geothermal #FF8C00, coal #000000 (white outline), biomass #8B5A2B (waste and MSW count as biomass), hydrogen #4B0082, other #999999. Wind/offshore/run-of-river rules are tried before hydro/wind.
 - Default view per study: `view.json` in the study's project folder (`{"us_lines": true, "extent": [west, south, east, north]}`); without it a study gets the US lines and the lower 48. Studies that are not about the US set `us_lines` to false.
